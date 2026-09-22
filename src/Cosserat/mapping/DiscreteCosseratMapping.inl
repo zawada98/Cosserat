@@ -125,8 +125,7 @@ namespace Cosserat::mapping {
                    << " outPtr=" << static_cast<const void*>(dataVecOutPos[0])
                    << " in1Ptr=" << static_cast<const void*>(dataVecIn1Pos[0])
                    << " in2Ptr=" << static_cast<const void*>(dataVecIn2Pos[0])
-                   << "
-";
+                   << "\n";
             dcmlog.flush();
         }
 
