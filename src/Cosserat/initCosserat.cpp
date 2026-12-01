@@ -54,6 +54,8 @@ extern void registerDiscreteCosseratMapping(sofa::core::ObjectFactory *factory);
 extern void registerStrain2FramesCosseratMapping(sofa::core::ObjectFactory *factory);
 extern void registerFrames2StrainCosseratMapping(sofa::core::ObjectFactory *factory);
 extern void registerStaggeredCosseratMapping(sofa::core::ObjectFactory *factory);
+extern void registerKinematicChainMapping(sofa::core::ObjectFactory *factory);
+extern void registerCosseratBiasForceField(sofa::core::ObjectFactory *factory);
 extern void registerPainlessBeamForceField(sofa::core::ObjectFactory *factory);
 
 // extern void registerDiscretDynamicCosseratMapping(sofa::core::ObjectFactory *factory);
@@ -118,6 +120,8 @@ void registerObjects(sofa::core::ObjectFactory *factory) {
     registerStrain2FramesCosseratMapping(factory);
     registerFrames2StrainCosseratMapping(factory);
     registerStaggeredCosseratMapping(factory);
+    registerKinematicChainMapping(factory);
+    registerCosseratBiasForceField(factory);
     registerPainlessBeamForceField(factory);
     // registerDiscretDynamicCosseratMapping(factory);
     registerLegendrePolynomialsMapping(factory);

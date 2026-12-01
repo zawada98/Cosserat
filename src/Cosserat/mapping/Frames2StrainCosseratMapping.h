@@ -28,11 +28,6 @@
 
 namespace Cosserat::mapping {
 
-	namespace {
-		using Mat3x6 = sofa::type::Mat<3, 6, SReal>;
-		using Mat6x6 = sofa::type::Mat6x6;
-	}
-
 	/**
 	 * @brief SOFA Mapping computing per-section Cosserat strains from absolute
 	 *        Rigid3 frames along a rod.
@@ -45,7 +40,7 @@ namespace Cosserat::mapping {
 	 * rigid base that used to be a second input is geometrically *invariant*
 	 * (strain is local), so this class inherits from a single-input
 	 * `sofa::core::Mapping<TIn, TOut>` rather than the historical
-	 * `Multi2Mapping`. See FRAMES2STRAIN_ANALYSIS.md §7 for the rationale.
+	 * `Multi2Mapping`. See dev_notes/FRAMES2STRAIN_ANALYSIS.md §7 for the rationale.
 	 *
 	 * Inheritance model (Z1):
 	 *   - sofa::core::Mapping<TIn, TOut> provides the SOFA Mapping interface

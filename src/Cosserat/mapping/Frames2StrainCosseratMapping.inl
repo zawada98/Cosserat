@@ -28,6 +28,7 @@
 #include <sofa/helper/visual/DrawTool.h>
 #include <sofa/type/Quat.h>
 
+#include <algorithm>
 #include <cassert>
 #include <string>
 
@@ -49,7 +50,8 @@ namespace Cosserat::mapping {
 		: sofa::core::Mapping<TIn, TOut>()
 		, CosseratBeamGeometry<TOut>()
 		, d_deformationAxis(initData(&d_deformationAxis, (int)1, "deformationAxis",
-									 "Axis to colour-map for the strain visualisation."))
+									 "Axis to colour-map for the strain visualisation, "
+									 "limited to the components of the strain."))
 		, d_max(initData(&d_max, (SReal)1.0e-2, "max", "Maximum strain value for the colormap."))
 		, d_min(initData(&d_min, (SReal)0.0, "min", "Minimum strain value for the colormap."))
 		, d_radius(initData(&d_radius, (SReal)0.05, "radius", "Cylinder radius for the beam visualisation."))
@@ -188,9 +190,10 @@ namespace Cosserat::mapping {
 
 			if (left_frame_idx >= 0 && right_frame_idx >= 0) {
 				double dx = section_end - section_start;
-				SE3Types g_rel = g_frames[left_frame_idx].computeInverse() * g_frames[right_frame_idx];
-				TangentVector xi = g_rel.computeLog() / dx;
-				for (int j = 0; j < 6; ++j)
+				SE3Types g_rel = g_frames[left_frame_idx].inverse() * g_frames[right_frame_idx];
+				TangentVector xi = g_rel.log() / dx;
+				// All of [κ ; γ] with a Vec6 strain, the curvature κ alone with a Vec3 one
+				for (unsigned int j = 0; j < Out::deriv_total_size; ++j)
 					strains[i][j] = xi[j];
 			} else {
 				msg_warning() << "Could not find boundary frames for section " << i;
@@ -241,17 +244,19 @@ namespace Cosserat::mapping {
 			const auto &section = this->m_section_properties[i + 1];
 			double dx = section.getLength();
 
+			// With a Vec3 strain, γ is not stored and stays zero here: the angular rows of J₁ and J₂,
+			// the only ones then used, do not depend on it.
 			TangentVector strain_i = TangentVector::Zero();
-			for (int j = 0; j < 6; ++j)
+			for (unsigned int j = 0; j < Out::deriv_total_size; ++j)
 				strain_i[j] = strain[i][j];
 
 			TangentVector Omega_i  = dx * strain_i;
 			// dexp_inv = Jr⁻¹(Ω) = Jl⁻¹(-Ω): the right-trivialized inverse Jacobian.
-			AdjointMatrix dexp_inv = SE3Types::computeRightJacobianInverse(Omega_i);
+			AdjointMatrix dexp_inv = SE3Types::rightJacobianInverse(Omega_i);
 			AdjointMatrix J2       = (1. / dx) * dexp_inv;
 
-			SE3Types g_inv       = SE3Types::computeExp(-Omega_i); // = exp(-Ω)
-			AdjointMatrix Adg_inv = g_inv.computeAdjoint();         // = Ad_{exp(-Ω)}
+			SE3Types g_inv       = SE3Types::exp(-Omega_i); // = exp(-Ω)
+			AdjointMatrix Adg_inv = g_inv.adjoint();         // = Ad_{exp(-Ω)}
 			AdjointMatrix J1     = -(1. / dx) * dexp_inv * Adg_inv;
 
 			// Project frame velocities (global → local body twist).
@@ -271,7 +276,7 @@ namespace Cosserat::mapping {
 
 			TangentVector output_vel      = J1 * eta_a + J2 * eta_b;
 
-			for (int k = 0; k < 6; ++k)
+			for (unsigned int k = 0; k < Out::deriv_total_size; ++k)
 				strain_vel[i][k] = output_vel[k];
 		}
 
@@ -318,18 +323,18 @@ namespace Cosserat::mapping {
 
 			TangentVector strain_i = TangentVector::Zero();
 			TangentVector lambda   = TangentVector::Zero();
-			for (int j = 0; j < 6; ++j) {
+			for (unsigned int j = 0; j < Out::deriv_total_size; ++j) {
 				strain_i[j] = strainState[i][j];
 				lambda[j]   = strainForces[i][j];
 			}
 
 			TangentVector Omega_i  = dx * strain_i;
 			// dexp_inv = Jr⁻¹(Ω) = Jl⁻¹(-Ω): the right-trivialized inverse Jacobian.
-			AdjointMatrix dexp_inv = SE3Types::computeRightJacobianInverse(Omega_i);
+			AdjointMatrix dexp_inv = SE3Types::rightJacobianInverse(Omega_i);
 			AdjointMatrix J2       = (1. / dx) * dexp_inv;
 
-			SE3Types g_inv        = SE3Types::computeExp(-Omega_i);
-			AdjointMatrix Adg_inv = g_inv.computeAdjoint();
+			SE3Types g_inv        = SE3Types::exp(-Omega_i);
+			AdjointMatrix Adg_inv = g_inv.adjoint();
 			AdjointMatrix J1      = -(1. / dx) * dexp_inv * Adg_inv;
 
 			// NB: the dx factor is already baked into J1/J2 (via -1/dx and 1/dx)
@@ -401,7 +406,7 @@ namespace Cosserat::mapping {
 				TangentVector constraintValue = TangentVector::Zero();
 
 				const sofa::Deriv_t<Out> val = colIt.val();
-				for (unsigned int j = 0; j < 6; ++j) {
+				for (unsigned int j = 0; j < Out::deriv_total_size; ++j) {
 					strain[j]          = strainState[strainIndex][j];
 					constraintValue[j] = val[j];
 				}
@@ -409,11 +414,11 @@ namespace Cosserat::mapping {
 				double dx = section.getLength();
 				TangentVector Omega    = dx * strain;
 				// dexp_inv = Jr⁻¹(Ω) = Jl⁻¹(-Ω): the right-trivialized inverse Jacobian.
-				AdjointMatrix dexp_inv = SE3Types::computeRightJacobianInverse(Omega);
+				AdjointMatrix dexp_inv = SE3Types::rightJacobianInverse(Omega);
 				AdjointMatrix J2       = (1. / dx) * dexp_inv;
 
-				SE3Types g_inv        = SE3Types::computeExp(-Omega);
-				AdjointMatrix Adg_inv = g_inv.computeAdjoint();
+				SE3Types g_inv        = SE3Types::exp(-Omega);
+				AdjointMatrix Adg_inv = g_inv.adjoint();
 				AdjointMatrix J1      = -(1. / dx) * dexp_inv * Adg_inv;
 
 				TangentVector fa_local = J1.transpose() * constraintValue;
@@ -512,7 +517,9 @@ namespace Cosserat::mapping {
 								? static_cast<int>(this->m_frame_to_section_indices[i]) - 1
 								: 0;
 				if (j >= 0 && j < static_cast<int>(xPos.size())) {
-					RGBAColor color = _eval(xPos[j][d_deformationAxis.getValue()]);
+					const int axis = std::clamp(d_deformationAxis.getValue(), 0,
+												static_cast<int>(Out::deriv_total_size) - 1);
+					RGBAColor color = _eval(xPos[j][axis]);
 					vparams->drawTool()->drawLine(positions[i], positions[i + 1], color);
 				}
 			}

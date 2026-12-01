@@ -12,7 +12,6 @@ __date__ = "July, 20 2023"
 from useful.header import addHeader
 from cosserat.cosseratObject import Cosserat
 from dataclasses import dataclass
-from useful.params import Parameters, BeamGeometryParameters
 
 
 # [@info] ================ Unit: N, m, Kg, Pa  ================
@@ -69,12 +68,9 @@ inertialParams = {'GI': 1.5708, 'GA': 3.1416e4,
 
 isCollisionModel = 0
 
-Params = Parameters(beam_geo_params=BeamGeometryParameters(beam_length=length,
-                                                           nb_section=5, nb_frames=30,
-                                                           build_collision_model=0))
-
 def createScene(rootNode):
     addHeader(rootNode)
+    rootNode.addObject('DefaultAnimationLoop')
 
     node = rootNode.addChild('rootNode')
     node.gravity = [0., -9.81, 0.]
