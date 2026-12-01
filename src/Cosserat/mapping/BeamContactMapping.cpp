@@ -154,6 +154,42 @@ namespace Cosserat
         return key;
     }
 
+    sofa::Size BeamContactMapping::outputStateSize()
+    {
+        const auto& toModels = this->getToModels();
+        if (toModels.empty() || !toModels[0])
+            return 0;
+        return static_cast<sofa::Size>(toModels[0]->getSize());
+    }
+
+    sofa::Size BeamContactMapping::resolveOutputSize(sofa::Size required,
+                                                     const char* site)
+    {
+        const sofa::Size declared = outputStateSize();
+
+        if (required > declared)
+        {
+            // The scene's pre-allocation is too small for what SSIM found.  Grow
+            // to fit -- dropping contacts would be worse -- but say so, once.
+            if (!m_outputCapacityExceeded)
+            {
+                m_outputCapacityExceeded = true;
+                msg_error() << site << ": the output MechanicalObject declares "
+                            << declared << " DOFs but " << required
+                            << " are needed for the contacts detected. Enlarge "
+                               "it (MAX_K in the scene) so every vector can be "
+                               "sized identically; until then the output vectors "
+                               "may disagree in length between propagations and "
+                               "ContactPointsUnilateralConstraint will drop the "
+                               "pairs that do not fit.";
+            }
+            return required;
+        }
+
+        // The common path: one fixed length for every output vector, forever.
+        return declared;
+    }
+
     bool BeamContactMapping::isJacobianCacheValidFor(const EvaluationCacheKey& key) const
     {
         return m_jacCacheValid && key == m_jacCacheKey;
@@ -487,7 +523,10 @@ namespace Cosserat
         {
             sofa::helper::WriteOnlyAccessor<sofa::core::objectmodel::Data<OutVecCoord>>
                 outGap = *dataVecOutPos[0];
-            if (outGap.size() < cacheK) outGap.resize(cacheK);
+            // Size from the MechanicalState, not from this call's pair count, so
+            // position and freePosition always agree.  See resolveOutputSize().
+            const sofa::Size gapSize = resolveOutputSize(cacheK, "apply(gap)");
+            if (outGap.size() < gapSize) outGap.resize(gapSize);
             for (sofa::Size k = 0; k < cacheK; ++k)
             {
                 const ContactJacEntry& entry = m_jacCache[k];
@@ -501,7 +540,9 @@ namespace Cosserat
             sofa::helper::WriteOnlyAccessor<sofa::core::objectmodel::Data<OutVecCoord>>
                 out = *dataVecOutPos[0];
             const sofa::Size newK2 = 2 * cacheK;
-            if (out.size() < newK2) out.resize(newK2);
+            const sofa::Size outSize =
+                resolveOutputSize(newK2, "apply(contactPoints)");
+            if (out.size() < outSize) out.resize(outSize);
             for (sofa::Size k = 0; k < cacheK; ++k)
             {
                 const ContactJacEntry& entry = m_jacCache[k];
@@ -582,7 +623,8 @@ namespace Cosserat
             // ── Gap mode: single output, δ̇[k] = Ṗc_B[k] − Ṗc_A[k] ───────────────
             sofa::helper::WriteOnlyAccessor<sofa::core::objectmodel::Data<OutVecDeriv>>
                 outVel = *dataVecOutVel[0];
-            if (outVel.size() < K) outVel.resize(K);
+            const sofa::Size velSize = resolveOutputSize(K, "applyJ(gap)");
+            if (outVel.size() < velSize) outVel.resize(velSize);
 
             for (sofa::Size k = 0; k < K; ++k)
             {
@@ -623,8 +665,14 @@ namespace Cosserat
             sofa::helper::WriteOnlyAccessor<sofa::core::objectmodel::Data<OutVecDeriv>>
                 outVel = *dataVecOutVel[0];
 
+            // This was an unconditional resize, so it could also SHRINK the
+            // velocity vector mid-step -- the same hazard the monotonic-resize
+            // rule was introduced to avoid on the position side.  Grow-only, to
+            // the MechanicalState's declared size.
             const sofa::Size newK2 = 2 * K;
-            outVel.resize(newK2);
+            const sofa::Size velSize =
+                resolveOutputSize(newK2, "applyJ(contactPoints)");
+            if (outVel.size() < velSize) outVel.resize(velSize);
             for (sofa::Size k = 0; k < K; ++k)
             {
                 const ContactJacEntry& entry = jacCache[k];

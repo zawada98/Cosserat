@@ -319,6 +319,47 @@ namespace Cosserat
         bool m_jacCacheValid { false };
         EvaluationCacheKey m_jacCacheKey;
 
+        /// Set once if the output MechanicalObject is too small for the pairs SSIM
+        /// detected, so the error is reported rather than repeated every step.
+        bool m_outputCapacityExceeded { false };
+
+        /// DOF count declared by the output MechanicalState (its `size`, i.e. the
+        /// length of the `position` list the scene built it with).  This is the
+        /// only number every output vector is sized against; see
+        /// resolveOutputSize().
+        sofa::Size outputStateSize();
+
+        /// Target length for an output vector that currently needs `required`
+        /// slots.
+        ///
+        /// WHY THIS EXISTS
+        /// ---------------
+        /// apply() and applyJ() are handed whichever VecId the current
+        /// propagation is working on -- `position` on one call, `freePosition` on
+        /// the next -- and each vector used to be grown independently from the
+        /// pair count of that particular call.  With a single linearisation per
+        /// step that is harmless, because detection runs once and every vector
+        /// sees the same K.  Under a Newton loop the mapping is re-applied at
+        /// every iterate (EulerImplicitNRSolver::updateGuessFromLinearSolution
+        /// propagates positions each iteration), SSIM re-detects on each of them,
+        /// and K can change mid-step.  The vectors then end up at different
+        /// lengths and ContactPointsUnilateralConstraint drops the pairs that do
+        /// not fit the shorter one:
+        ///
+        ///   "Contact pair 30 requires freePosition slots 60 and 61
+        ///    but freePosition size=60. Registering only pairs [0,30)."
+        ///
+        /// Sizing every vector to the MechanicalState's own declared size instead
+        /// makes them all identical and constant for the whole simulation, so the
+        /// mismatch cannot arise however K moves within a step.  Slots past the
+        /// active K keep stale values and have no mechanical effect, exactly as
+        /// the monotonic-resize rule already assumed.
+        ///
+        /// If `required` exceeds the declared size the scene's MAX_K is too small
+        /// for what SSIM found; that is reported once and the vector grows to fit
+        /// rather than silently dropping contacts.
+        sofa::Size resolveOutputSize(sofa::Size required, const char* site);
+
         bool isGapMode() const { return d_mappingMode.getValue() == "gap"; }
 
         EvaluationCacheKey makeEvaluationCacheKey(
